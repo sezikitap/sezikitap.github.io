@@ -113,7 +113,16 @@ details summary{cursor:pointer;font-weight:700;padding:4px 0}
 .olcumler div{border-left:4px solid var(--hardal);padding:2px 12px}.olcumler b{display:block;font-family:var(--baslik);font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums}.olcumler span{font-size:.86rem;color:var(--soluk)}
 .karne{border-top:1px solid var(--cizgi);padding-top:14px;display:grid;gap:8px;break-inside:avoid}
 @media(max-width:760px){nav{order:3;flex-basis:100%}.marka{flex:1}nav button{flex:1;padding:9px 8px}.ozt .yildiz{font-size:.78rem;letter-spacing:0}.ozt th:nth-child(3),.ozt .tar,.ozt .ekl,.ozt th:last-child{display:none}.ozt td,.ozt th{padding:9px 8px}.ikili{grid-template-columns:1fr}.rapor{padding:16px}.cubuk{grid-template-columns:40% 1fr 56px}}
-@media print{@page{size:A4;margin:13mm}body{background:#fff;font-size:11.5px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* okuma yolculuğu, durum şeridi, başarı belgesi */
+.hedefsayi{font:800 1.5rem var(--baslik)}.yol{height:16px;border-radius:8px;background:#e3eaf0;overflow:hidden}.yol i{display:block;height:100%;background:var(--hardal)}
+.rozetler{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;text-align:center}.rozetler li{display:grid;justify-items:center;line-height:1.25;color:var(--soluk)}.rozetler b{font-size:.86rem}.rozetler small{font-size:.8rem}.rozetler span{font-size:2rem;line-height:1.1;color:#b9c6d0}.rozetler .var{color:var(--murekkep)}.rozetler .var span{color:var(--amber)}
+.satirlar li:has(details){flex-wrap:wrap}.satirlar details{flex-basis:100%}.satirlar details p{margin-top:6px;font-size:.94rem}
+.belge{background:#fff;border:3px solid var(--murekkep);border-radius:6px;padding:10px;aspect-ratio:1.45;margin-bottom:20px;container-type:inline-size}.belge>div{height:100%;border:2px solid var(--hardal);display:grid;justify-items:center;align-content:space-evenly;text-align:center;padding:2cqw 6cqw}
+.belge .bo{font:700 2.4cqw var(--baslik)}.belge .firca h1{font-size:5cqw}.belge .bs{font-size:1.9cqw;color:var(--soluk)}.belge .ba{font:800 5.4cqw/1.1 var(--baslik);color:var(--mavi)}.belge .bm{font-size:2.1cqw;max-width:36em}.belge .bi{width:100%;display:flex;justify-content:space-between;align-items:end;font-size:1.8cqw;font-weight:700}.belge small{display:block;font-weight:400}
+@page belge{size:A4 landscape;margin:10mm}
+@media print{.belge{page:belge;break-after:page;margin:0;width:100%;height:188mm;aspect-ratio:auto}.belge:last-child{break-after:auto}
+@page{size:A4;margin:13mm}body{background:#fff;font-size:11.5px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 header.ust,.ekran,#bildirim{display:none!important}main{padding:0;max-width:none}.rapor{border:0;padding:0;gap:14px}.tablo{overflow:visible}th,td{padding:4px 7px}tr,.cubuk{break-inside:avoid}thead{display:table-header-group}.yildiz{font-size:.9rem}}
 @media(prefers-reduced-motion:no-preference){.btn,.klasor,nav button{transition:background .15s}}
 </style></head><body>
@@ -410,10 +419,13 @@ async function kucult(dosya) {
   try {
     const im = new Image();
     await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('Bu dosya açılamadı. Fotoğrafı kamerayla yeniden çekin.')); im.src = url; });
-    const o = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    const o = Math.min(1, 1500 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(im.naturalWidth * o); c.height = Math.round(im.naturalHeight * o);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', .84);
+    /* Yazı okunur kalacak biçimde yaklaşık 200 KB'a indir */
+    let k = .72, r = c.toDataURL('image/jpeg', k);
+    while (r.length * .75 > 200 * 1024 && k > .45) { k -= .07; r = c.toDataURL('image/jpeg', k); }
+    return r;
   } finally { URL.revokeObjectURL(url); }
 }
 /** Sayfa yuvaları: kök öğeye çizer, okunan fotoğrafları dizi olarak verir. */
@@ -458,13 +470,22 @@ function ogretmenGiris() {
 }
 
 /* ================= öğrenci ekranı ================= */
+const ROZET = (n, s, hd) => [['İlk kitap', n >= 1, '1 kitap'], ['Kitap dostu', n >= 3, '3 kitap'], ['Kitap kurdu', n >= 5, '5 kitap'], ['Bin sayfa', s >= 1000, '1000 sayfa'], ['Hedef tamam', n >= hd, hd + ' kitap']];
+function yolculuk() {
+  const n = OG.ozetler.length, s = OG.ozetler.reduce((t, o) => t + (o.sayfa || 0), 0), hd = OG.hedef || 10, kal = hd - n;
+  return `<div class="kutu amber alanlar"><h3>Okuma yolculuğum</h3><div class="ucuca"><b class="hedefsayi">${n} / ${hd} kitap</b>${s ? `<span class="soluk">${sy(s)} sayfa</span>` : ''}</div>
+  <div class="yol" role="progressbar" aria-label="Okuma hedefi" aria-valuemin="0" aria-valuemax="${hd}" aria-valuenow="${Math.min(n, hd)}"><i style="width:${Math.min(100, n / hd * 100)}%"></i></div>
+  <p>${kal <= 0 ? 'Bu yılki hedefini tamamladın, tebrikler!' : n ? `Hedefine ${kal} kitap kaldı.` : 'İlk kitabını gönder, yolculuğun başlasın.'}</p>
+  <ul class="rozetler">${ROZET(n, s, hd).map(([a, v, k]) => `<li class="${v ? 'var' : ''}"><span aria-hidden="true">★</span><b>${a}</b><small>${v ? 'Kazandın' : k}</small></li>`).join('')}</ul></div>`;
+}
 function ogrenciEkrani() {
   $('#kok').innerHTML = `<div class="dar"><div class="ucuca"><div><h2>Merhaba ${h(OG.ad)}</h2><p class="soluk">${h(OG.sinif)} sınıfı</p></div><button class="btn az" id="cik">Çıkış</button></div>
   <form class="kutu mavi alanlar" id="yf"><h3>Yeni kitap özeti</h3>
   <div><label for="kitap">Kitabın adı</label><input id="kitap" type="text" list="kl" autocomplete="off" required maxlength="100"><datalist id="kl">${OG.kitaplar.map(k => `<option value="${h(k)}">`).join('')}</datalist></div>
   <div><label>Formun fotoğrafları</label><div class="sayfalar" id="yv"></div><p class="soluk kucuk" style="margin-top:8px">Sayfayı düz koy, aydınlık yerde tamamı görünecek şekilde çek.</p></div>
   <p class="hata" role="alert"></p><button class="btn ana genis">Özeti gönder</button></form>
-  <div class="kutu yesil"><h3>Gönderdiğim özetler</h3>${OG.ozetler.length ? `<ul class="satirlar">${OG.ozetler.map(o => `<li><div><b>${h(o.kitap)}</b><div class="soluk kucuk">${tarih(o.tarih)}</div></div>${o.puan !== '' ? puanli(o.puan) : o.okundu ? '<span class="rozet iyi">Değerlendirildi</span>' : '<span class="rozet">Gönderildi</span>'}</li>`).join('')}</ul>` : '<p class="soluk">Henüz özet göndermedin. İlk kitabını yukarıdan ekle.</p>'}</div></div>`;
+  ${yolculuk()}
+  <div class="kutu yesil"><h3>Gönderdiğim özetler</h3>${OG.ozetler.length ? `<ul class="satirlar">${OG.ozetler.map(o => `<li><div><b>${h(o.kitap)}</b><div class="soluk kucuk">${tarih(o.tarih)}</div></div>${o.puan !== '' ? puanli(o.puan) : o.okundu ? '<span class="rozet iyi">Değerlendirildi</span>' : '<span class="rozet">Gönderildi</span>'}${o.guclu || o.not ? `<details><summary>Geri bildirimi oku</summary>${o.guclu ? `<p><b>Güçlü yanın:</b> ${h(o.guclu)}</p>` : ''}${o.gelisim ? `<p><b>Geliştirebileceğin yan:</b> ${h(o.gelisim)}</p>` : ''}${o.not ? `<p><b>Öğretmeninin notu:</b> ${h(o.not)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : '<p class="soluk">Henüz özet göndermedin. İlk kitabını yukarıdan ekle.</p>'}</div></div>`;
   const al = yuvalar($('#yv'));
   $('#cik').onclick = () => { OG = null; giris(); };
   const gonder = deg => is($('#yf .ana'), 'Gönderiliyor…', async () => {
@@ -512,7 +533,12 @@ function ozetSayfa() {
   const n = bekleyen().length;
   return `<div class="ucuca"><h2>${D.sinif ? h(D.sinif) + ' sınıfı' : 'Sınıf klasörleri'}</h2><div class="yan">${D.sinif ? '<button class="btn" data-a="klasor" data-v="">Tüm sınıflar</button>' : ''}${YEREL ? '<button class="btn" data-a="klasorAc">Dosya klasörünü aç</button>' : ''}<button class="btn ana" data-a="ekle">Özet ekle</button></div></div>
   ${YEREL || SITE ? `<div id="dgr">${dgrKutu()}</div>` : n ? `<p class="serit"><b>${n} özet değerlendirme bekliyor.</b> Bilgisayarınızdaki “Özetleri Değerlendir” simgesine çift tıklayın, bitince Yenile’ye basın.</p>` : ''}
+  ${!D.sinif && V.oz.length ? `<div class="kutu">${durum()}</div>` : ''}
   <div><label for="ara">Öğrenci, numara veya kitap ara</label><input id="ara" type="search" value="${h(D.ara)}"></div><div id="liste"></div>`;
+}
+function durum() {
+  const d = new Date(Date.now() - 6 * 864e5), g = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), say = {}, hd = V.ayar.hedef || 10; V.oz.forEach(x => say[x.ogrId] = (say[x.ogrId] || 0) + 1);
+  return olcumler([['toplam özet', V.oz.length], ['son 7 günde gelen', V.oz.filter(x => x.tarih.slice(0, 10) >= g).length], ['özet veren öğrenci', Object.keys(say).length + ' / ' + V.aktif.length], ['hedefe ulaşan', Object.values(say).filter(n => n >= hd).length], ['ortalama yıldız', ortYaz(V.oz)]]);
 }
 /* Programın içinden değerlendirme */
 let DGR = null;
@@ -575,8 +601,9 @@ async function ozetAc(id) {
   <form class="kutu alanlar" id="df"><h3>Düzenle</h3><div class="yan"><div class="uzar"><label for="dk">Kitap</label><input id="dk" type="text" value="${h(x.kitap)}"></div><div class="uzar"><label for="dy">Yazar</label><input id="dy" type="text" value="${h(x.yazar)}"></div></div>
   <div class="yan"><div class="uzar"><label for="ds">Sayfa sayısı</label><input id="ds" type="number" min="0" max="5000" value="${x.sayfa || ''}"></div><div class="uzar"><label for="dp">Öğretmen puanı (0-10)</label><input id="dp" type="number" min="0" max="10" step="0.5" value="${x.ogretmenPuan}" placeholder="${x.aiPuan === '' ? '' : 'Otomatik: ' + sy(x.aiPuan)}"></div></div>
   <div><label for="dn">Öğretmen notu</label><textarea id="dn" maxlength="600">${h(x.not)}</textarea></div><p class="hata" role="alert"></p>
-  <div class="yan"><button class="btn ana">Kaydet</button>${d ? '<button type="button" class="btn" id="dt">Yeniden okut</button>' : ''}<button type="button" class="btn sil" id="dx">Özeti sil</button></div></form></div></div>`, 1);
+  <div class="yan"><button class="btn ana">Kaydet</button>${d ? '<button type="button" class="btn" id="dr">Raporu aç</button><button type="button" class="btn" id="dt">Yeniden okut</button>' : ''}<button type="button" class="btn sil" id="dx">Özeti sil</button></div></form></div></div>`, 1);
   $('#df', p).onsubmit = e => { e.preventDefault(); is($('#df .ana'), 'Kaydediliyor…', async () => { ozetGuncelle(await cagir('ozetKaydet', TOK, id, { kitap: $('#dk').value, yazar: $('#dy').value, sayfa: $('#ds').value, ogretmenPuan: $('#dp').value, not: $('#dn').value })); panel(); pencereKapat(); bildir('Kaydedildi.'); }); };
+  if (d) $('#dr', p).onclick = () => { D.rapor = { tur: 'form', form: id }; pencereKapat(); $('[data-v=rapor]').click(); };
   if (d) $('#dt', p).onclick = e => is(e.target, 'Bekleyin…', async () => { ozetGuncelle(await cagir('ozetKaydet', TOK, id, { yenidenOku: true })); panel(); pencereKapat(); bildir('Özet bekleyenlere alındı. ' + (YEREL ? '“Değerlendir” düğmesiyle' : '“Özetleri Değerlendir” ile') + ' yeniden okunacak.'); });
   $('#dx', p).onclick = () => sor('Özet silinsin mi?', o.ad + ' – ' + x.kitap + '. Fotoğraflar ' + (YEREL ? '“_silinenler” klasörüne' : 'Google Drive çöp kutusuna') + ' taşınır.', 'Sil', async () => { await cagir('ozetSil', TOK, id); V.ozetler = V.ozetler.filter(y => y.id !== id); hazirla(); panel(); pencereKapat(); bildir('Özet silindi.'); });
   $$('.yer', p).forEach(async y => { try { const im = new Image(); im.alt = (+y.dataset.i + 1) + '. sayfa'; im.src = 'data:image/jpeg;base64,' + await cagir('gorsel', TOK, id, +y.dataset.i); im.onclick = () => { $('#buyut img').src = im.src; $('#buyut').hidden = false; }; y.replaceWith(im); } catch (e) { y.textContent = e.message; } });
@@ -715,6 +742,19 @@ const RAPOR = {
     return { baslik: o.ad + ' – Kitap Okuma Raporu', alt: o.sinif + (o.no ? ', No: ' + o.no : ''), html: l.length ? olcumler([['kitap', l.length], ['okunan sayfa', sy(sayfaTop(l))], ['ortalama yıldız', ortYaz(l)], ['sınıf ortalaması', so.length ? sy(ort(so)) : '–']]) + zayif(l) + olcutBlok(l) +
       `<section class="alanlar"><h3>Kitaplar</h3>${l.map(x => `<div class="karne"><div class="ucuca"><div><b>${h(x.kitap)}</b><div class="soluk kucuk">${[h(x.yazar), x.sayfa ? x.sayfa + ' sayfa' : '', tarih(x.tarih)].filter(Boolean).join(' · ')}</div></div>${puanli(x.p)}</div>${x.d ? `<p><b>Güçlü yanı:</b> ${h(x.d.guclu)}</p><p><b>Geliştirebileceği yan:</b> ${h(x.d.gelisim)}</p>${x.d.yazim ? `<p><b>Yazım:</b> ${h(x.d.yazim)}</p>` : ''}` : ''}${x.not ? `<p><b>Öğretmen notu:</b> ${h(x.not)}</p>` : ''}</div>`).join('')}</section>` : '<p>Bu öğrencinin seçilen tarihlerde özeti yok.</p>', excel: [ozetSayfasi(l)] };
   } },
+  belge: { ad: 'Başarı belgesi', yap(oz, r) {
+    const hd = V.ayar.hedef || 10, l = ogrSatir(V.aktif, oz).filter(x => r.belge === 'hedef' ? x.n >= hd : x.o.id === r.belge && x.n);
+    return { belge: 1, baslik: 'Başarı Belgesi' + (l.length === 1 ? ' – ' + l[0].o.ad : ''), html: l.length ? l.map(x => `<article class="belge"><div><p class="bo">${h(V.ayar.okul)}</p><div class="firca"><h1>Başarı Belgesi</h1></div><p class="ba">${h(x.o.ad)}</p><p class="bm">${h(x.o.sinif)} sınıfı öğrencisi olarak ${h(V.ayar.yil)} eğitim yılında <b>${x.n} kitap</b>${x.s ? ` ve <b>${sy(x.s)} sayfa</b>` : ''} okudun. Okuma sevgin ve emeğin için seni kutlarız.</p><div class="bi"><span>${new Date().toLocaleDateString('tr-TR')}</span><span>${h(V.ben.ad)}<small>Öğretmen</small></span></div></div></article>`).join('') : `<p>${r.belge === 'hedef' ? `Henüz ${hd} kitaplık hedefe ulaşan öğrenci yok. Hedefi Ayarlar’dan değiştirebilir ya da yukarıdan bir öğrenci seçebilirsiniz.` : 'Bu öğrencinin seçilen tarihlerde özeti yok.'}</p>`, excel: [ogrSayfa(l.map(x => x.o), oz)] };
+  } },
+  form: { ad: 'Özet raporu (okunan form)', yap(oz, r) {
+    const x = oz.find(y => y.id === r.form); if (!x) return { baslik: 'Özet Raporu', html: '<p>Seçilen tarihlerde değerlendirilmiş özet yok.</p>', excel: [ozetSayfasi([])] };
+    const o = V.og[x.ogrId], d = x.d, al = Object.keys(METIN_AD), bos = al.filter(k => !String(d.metin[k] || '').trim()), ks = (d.metin.ozet.match(/[\p{L}\d]+/gu) || []).length, okn = al.reduce((t, k) => t + (d.metin[k].match(/\[okunamadı\]/g) || []).length, 0);
+    return { baslik: o.ad + ' – ' + x.kitap, alt: [o.sinif, o.no ? 'No: ' + o.no : '', x.yazar, x.sayfa ? x.sayfa + ' sayfa' : '', tarih(x.tarih)].filter(Boolean).join(', '),
+      html: olcumler([['yıldız (10 üzerinden)', sy(x.p)], ['dolu bölüm', (al.length - bos.length) + ' / ' + al.length], ['özetteki kelime', ks], ['okunamayan kelime', okn]]) +
+      (bos.length ? `<p><b>Boş bırakılan bölümler:</b> ${bos.map(k => METIN_AD[k]).join(', ')}</p>` : '') + olcutBlok([x]) +
+      `<section class="alanlar"><h3>Değerlendirme</h3><p><b>Güçlü yanı:</b> ${h(d.guclu)}</p><p><b>Geliştirebileceği yan:</b> ${h(d.gelisim)}</p>${d.yazim ? `<p><b>Yazım:</b> ${h(d.yazim)}</p>` : ''}${x.not ? `<p><b>Öğretmen notu:</b> ${h(x.not)}</p>` : ''}</section><section class="alanlar"><h3>Formdan okunan metin</h3><dl class="metin">${al.map(k => `<div><dt>${METIN_AD[k]}</dt><dd>${h(d.metin[k]) || '<span class="soluk">Boş</span>'}</dd></div>`).join('')}</dl></section>`,
+      excel: [{ ad: 'Form', satir: [['Bölüm', 'Okunan metin'], ...al.map(k => [METIN_AD[k], d.metin[k] || ''])] }, ozetSayfasi([x])] };
+  } },
   kitap: { ad: 'Kitap raporu', yap(oz, r) {
     const k = kitaplar(oz).find(x => x.k === r.kitap); if (!k) return { baslik: 'Kitap Raporu', html: '<p>Seçilen tarihlerde bu kitabın özeti yok.</p>', excel: [ozetSayfasi([])] };
     const l = k.oz.sort((a, b) => (b.p === '' ? -1 : b.p) - (a.p === '' ? -1 : a.p));
@@ -729,7 +769,9 @@ const ozetSayfasi = oz => ({ ad: 'Özetler', satir: [['No', 'Öğrenci', 'Sını
 function raporSayfa() {
   const r = D.rapor = { tur: 'genel', bas: '', son: '', ...D.rapor }, kt = kitaplar();
   if (!V.siniflar.includes(r.sinif)) r.sinif = V.siniflar[0]; if (!V.og[r.ogr] || V.og[r.ogr].silindi) r.ogr = (V.aktif[0] || {}).id; if (!kt.some(k => k.k === r.kitap)) r.kitap = (kt[0] || {}).k;
-  const sec = r.tur === 'sinif' ? ['Sınıf', 'sinif', V.siniflar.map(s => [s, s])] : r.tur === 'ogrenci' ? ['Öğrenci', 'ogr', V.aktif.map(o => [o.id, o.sinif + ' – ' + o.ad])] : r.tur === 'kitap' ? ['Kitap', 'kitap', kt.map(k => [k.k, k.ad])] : null;
+  const fl = V.oz.filter(x => x.d).map(x => [x.id, V.og[x.ogrId].sinif + ' – ' + V.og[x.ogrId].ad + ' – ' + x.kitap]).sort((a, b) => a[1].localeCompare(b[1], 'tr', { numeric: true })); if (!fl.some(f => f[0] === r.form)) r.form = (fl[0] || [])[0];
+  if (!r.belge || r.belge !== 'hedef' && !(V.og[r.belge] && !V.og[r.belge].silindi)) r.belge = 'hedef';
+  const sec = r.tur === 'belge' ? ['Kimin için', 'belge', [['hedef', 'Hedefe ulaşan tüm öğrenciler'], ...V.aktif.filter(o => V.oz.some(x => x.ogrId === o.id)).map(o => [o.id, o.sinif + ' – ' + o.ad])]] : r.tur === 'sinif' ? ['Sınıf', 'sinif', V.siniflar.map(s => [s, s])] : r.tur === 'ogrenci' ? ['Öğrenci', 'ogr', V.aktif.map(o => [o.id, o.sinif + ' – ' + o.ad])] : r.tur === 'form' ? ['Özet', 'form', fl] : r.tur === 'kitap' ? ['Kitap', 'kitap', kt.map(k => [k.k, k.ad])] : null;
   return `<h2 class="ekran">Raporlar</h2><div class="yan ekran"><div class="uzar"><label for="rt">Rapor</label><select id="rt">${Object.keys(RAPOR).map(k => `<option value="${k}"${k === r.tur ? ' selected' : ''}>${RAPOR[k].ad}</option>`).join('')}</select></div>
   ${sec ? `<div class="uzar"><label for="rs">${sec[0]}</label><select id="rs" data-k="${sec[1]}">${sec[2].map(([v, a]) => `<option value="${h(v)}"${v === r[sec[1]] ? ' selected' : ''}>${h(a)}</option>`).join('')}</select></div>` : ''}
   <div><label for="rb">Başlangıç</label><input id="rb" type="date" value="${r.bas}"></div><div><label for="rn">Bitiş</label><input id="rn" type="date" value="${r.son}"></div></div>
@@ -737,8 +779,8 @@ function raporSayfa() {
 }
 function raporBagla() {
   const r = D.rapor, oz = V.oz.filter(x => (!r.bas || x.tarih.slice(0, 10) >= r.bas) && (!r.son || x.tarih.slice(0, 10) <= r.son));
-  const bos = !V.aktif.length || r.tur === 'kitap' && !r.kitap, s = bos ? null : RAPOR[r.tur].yap(oz, r);
-  $('#rapor').innerHTML = bos ? '<p class="soluk">Rapor için önce öğrenci ve özet ekleyin.</p>' : `<article class="rapor"><div class="ust-bilgi"><h2>${h(s.baslik)}</h2><p class="soluk">${[s.alt, V.ayar.okul, V.ayar.yil, r.bas || r.son ? (tarih(r.bas) || 'başlangıç') + ' – ' + (tarih(r.son) || 'bugün') : ''].filter(Boolean).map(h).join(' · ')}</p></div>${s.html}</article>`;
+  const bos = !V.aktif.length || r.tur === 'kitap' && !r.kitap || r.tur === 'form' && !r.form, s = bos ? null : RAPOR[r.tur].yap(oz, r);
+  $('#rapor').innerHTML = bos ? '<p class="soluk">Rapor için önce öğrenci ve özet ekleyin.</p>' : s.belge ? s.html : `<article class="rapor"><div class="ust-bilgi"><h2>${h(s.baslik)}</h2><p class="soluk">${[s.alt, V.ayar.okul, V.ayar.yil, r.bas || r.son ? (tarih(r.bas) || 'başlangıç') + ' – ' + (tarih(r.son) || 'bugün') : ''].filter(Boolean).map(h).join(' · ')}</p></div>${s.html}</article>`;
   $('#rt').onchange = e => { r.tur = e.target.value; panel(); }; if ($('#rs')) $('#rs').onchange = e => { r[e.target.dataset.k] = e.target.value; panel(); };
   $('#rb').onchange = e => { r.bas = e.target.value; panel(); }; $('#rn').onchange = e => { r.son = e.target.value; panel(); };
   $('#ry').disabled = $('#rx').disabled = bos; $('#ry').onclick = () => { const t = document.title; document.title = s.baslik; print(); document.title = t; };
@@ -751,7 +793,7 @@ function ayarSayfa() {
   const y = V.ben.yonetici, a = V.ayar;
   return `<h2>Ayarlar</h2><div class="iki">
   <div class="kutu mavi alanlar"><h3>Öğrenci bağlantısı</h3><p>${YEREL ? 'Öğrenciler aynı Wi-Fi ağına bağlı telefondan bu kodu okutur ya da adresi yazar. Bu sırada program açık kalmalı.' : SITE ? 'Bu adresi veya karekodu öğrencilerle paylaşın.' : 'Bu adresi öğrencilerle paylaşın.'}</p><div id="qr">${SITE ? qrSvg(V.url, 200) : ''}</div><input type="text" readonly value="${h(V.url)}" id="au"><div class="yan"><button class="btn" id="ak">Kopyala</button>${YEREL ? '<button class="btn" data-a="klasorAc">Dosya klasörünü aç</button>' : `<a class="btn" target="_blank" rel="noopener" href="${h(V.klasor)}">Drive klasörünü aç</a>`}</div><p class="soluk kucuk" id="kly"></p></div>
-  ${y ? `<form class="kutu amber alanlar" id="af"><h3>Genel</h3><div><label for="ao">Okulun adı</label><input id="ao" type="text" value="${h(a.okul)}"></div><div><label for="ay">Eğitim yılı</label><input id="ay" type="text" value="${h(a.yil)}" pattern="\\d{4}-\\d{4}"></div><div><label for="ax">Öğrenci şifresinin başlangıcı</label><input id="ax" type="text" autocapitalize="none" value="${h(a.onek)}"><p class="soluk kucuk" id="axo"></p></div><label class="secenek"><input type="checkbox" id="ag"${a.yildizGorunsun ? ' checked' : ''}> Öğrenciler yıldızlarını görsün</label><p class="hata" role="alert"></p><button class="btn ana">Kaydet</button></form>
+  ${y ? `<form class="kutu amber alanlar" id="af"><h3>Genel</h3><div><label for="ao">Okulun adı</label><input id="ao" type="text" value="${h(a.okul)}"></div><div><label for="ay">Eğitim yılı</label><input id="ay" type="text" value="${h(a.yil)}" pattern="\\d{4}-\\d{4}"></div><div><label for="ax">Öğrenci şifresinin başlangıcı</label><input id="ax" type="text" autocapitalize="none" value="${h(a.onek)}"><p class="soluk kucuk" id="axo"></p></div><div><label for="ah2">Yıllık okuma hedefi (kitap)</label><input id="ah2" type="number" min="1" max="200" value="${a.hedef || 10}"></div><label class="secenek"><input type="checkbox" id="ag"${a.yildizGorunsun ? ' checked' : ''}> Öğrenciler yıldızlarını ve geri bildirimi görsün</label><p class="hata" role="alert"></p><button class="btn ana">Kaydet</button></form>
   ${YEREL ? '' : SITE ? `<div class="kutu yesil alanlar"><h3>Değerlendirme bilgisayarı</h3><p>Özetleri bu bilgisayardaki Kitap Analiz programı okur. Programı açın, sonra bir kez bağlayın. Yeniden bağlarsanız önceki bilgisayarın bağlantısı kesilir.</p>${a.sonOkuma ? `<p class="soluk">Son değerlendirme: ${tarih(a.sonOkuma)} ${a.sonOkuma.slice(11)}</p>` : ''}<p class="hata" role="alert"></p><button class="btn" id="pcb">Bu bilgisayarı bağla</button></div>` : `<div class="kutu yesil alanlar"><h3>Otomatik değerlendirme</h3><p>Özetleri bilgisayarınızdaki “Özetleri Değerlendir” programı okur. Program ilk açılışta bağlantı kodu ister.</p>${a.sonOkuma ? `<p class="soluk">Son değerlendirme: ${tarih(a.sonOkuma)} ${a.sonOkuma.slice(11)}</p>` : ''}<div id="kod"></div><p class="hata" role="alert"></p><button class="btn" id="ab">Bağlantı kodu al</button></div>`}
   <div class="kutu gul alanlar"><h3>Öğretmen hesapları</h3><ul class="satirlar">${V.ogretmenler.map(o => `<li><span><b>${h(o.ad)}</b> <span class="soluk">${h(o.kullanici)}${o.yonetici ? ', yönetici' : ''}</span></span>${o.id === V.ben.id ? '' : `<button class="btn az sil hs" data-id="${o.id}" data-ad="${h(o.ad)}">Sil</button>`}</li>`).join('')}</ul><button class="btn" id="ah">Öğretmen ekle</button></div>` : ''}
   ${y && SITE ? `<div class="kutu mavi alanlar"><h3>Yedekleme</h3><p>Kayıtlar her gün ilk girişte Drive’daki “Yedekler” klasörüne kendiliğinden yedeklenir.${a.sonYedek ? ` Son yedek: <b>${tarih(a.sonYedek)} ${a.sonYedek.slice(11)}</b>` : ''}</p><p class="hata" role="alert"></p><button class="btn ana" id="yd1">Yedeği indir</button><button class="btn" id="yd2">Fotoğraflarla birlikte indir</button><label class="btn" for="ydf" tabindex="0">Yedekten geri yükle</label><input id="ydf" type="file" accept=".json,.zip" hidden><p class="soluk kucuk">Yedekte öğrenci bilgileri vardır, kimseyle paylaşmayın.</p></div>
@@ -765,7 +807,7 @@ function ayarBagla() {
   $('#sff').onsubmit = e => { e.preventDefault(); is($('#sff .ana'), 'Bekleyin…', async () => { await cagir('sifreDegistir', TOK, $('#s1').value, $('#s2').value); e.target.reset(); bildir('Şifreniz değişti.'); }); };
   if (!V.ben.yonetici) return;
   const axo = () => { $('#axo').textContent = `Ardından okul numarası gelir. 717 numaralı öğrencinin şifresi: ${$('#ax').value.trim()}717`; }; $('#ax').oninput = axo; axo();
-  $('#af').onsubmit = e => { e.preventDefault(); is($('#af .ana'), 'Kaydediliyor…', async () => { await cagir('ayarKaydet', TOK, { okul: $('#ao').value, yil: $('#ay').value.trim(), onek: $('#ax').value.trim(), yildizGorunsun: $('#ag').checked }); await yukle(); GEN.okul = V.ayar.okul; bildir('Kaydedildi.'); }); };
+  $('#af').onsubmit = e => { e.preventDefault(); is($('#af .ana'), 'Kaydediliyor…', async () => { await cagir('ayarKaydet', TOK, { okul: $('#ao').value, yil: $('#ay').value.trim(), onek: $('#ax').value.trim(), hedef: $('#ah2').value, yildizGorunsun: $('#ag').checked }); await yukle(); GEN.okul = V.ayar.okul; bildir('Kaydedildi.'); }); };
   if ($('#yd1')) yedekBagla();
   if ($('#pcb')) $('#pcb').onclick = e => { const w = window.open('', '_blank'); is(e.target, 'Bağlanıyor…', async () => { try { const k = await cagir('baglantiKodu', TOK), u = 'http://127.0.0.1:47601/bagla#' + k; if (w) w.location.href = u; else location.href = u; } catch (h2) { if (w) w.close(); throw h2; } }); };
   if ($('#ab')) $('#ab').onclick = e => is(e.target, 'Bekleyin…', async () => { const k = await cagir('baglantiKodu', TOK); $('#kod').innerHTML = `<label for="kk">Bağlantı kodu</label><input id="kk" type="text" readonly value="${h(k)}"><p class="soluk kucuk" style="margin-top:6px">Kopyalandı. Programın penceresine yapıştırın. Kodu kimseyle paylaşmayın; yeni kod alınca eskisi geçersiz olur.</p>`; kopyala($('#kk')); });
