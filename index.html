@@ -543,7 +543,7 @@ function durum() {
 let DGR = null;
 function dgrKutu() {
   const n = bekleyen().length;
-  if (DGR && DGR.calisiyor) return `<div class="serit alanlar" role="status"><b>${DGR.pc === false ? 'Bilgisayarınızda Kitap Analiz programını açın. Açılınca değerlendirme başlar.' : DGR.biten || !SITE ? `Özetler okunuyor: ${DGR.biten} / ${DGR.toplam}` : 'Değerlendirme başlıyor…'}</b><div class="cubuk" style="display:block"><i style="display:block;background:#e9d58f"><i style="width:${DGR.biten / DGR.toplam * 100}%"></i></i></div></div>`;
+  if (DGR && DGR.calisiyor) return `<div class="serit alanlar" role="status"><b>${DGR.pc === false ? 'Bilgisayarınızda Kitap Analiz programını açın. Açılınca değerlendirme başlar.' : DGR.mesaj ? h(DGR.mesaj) : DGR.biten || !SITE ? `Özetler okunuyor: ${DGR.biten} / ${DGR.toplam}` : 'Değerlendirme başlıyor…'}</b><div class="cubuk" style="display:block"><i style="display:block;background:#e9d58f"><i style="width:${DGR.biten / DGR.toplam * 100}%"></i></i></div></div>`;
   const ha = DGR && DGR.hatalar.length ? `<p class="hata kucuk">${DGR.hatalar.slice(0, 3).map(h).join('<br>')}</p>` : '';
   return n ? `<div class="serit ucuca"><div><b>${n} özet değerlendirme bekliyor.</b>${ha}</div><button class="btn ana" data-a="dgr">Değerlendir</button></div>` : '';
 }
