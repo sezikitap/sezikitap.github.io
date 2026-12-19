@@ -488,13 +488,12 @@ function ogrenciEkrani() {
   <div class="kutu yesil"><h3>Gönderdiğim özetler</h3>${OG.ozetler.length ? `<ul class="satirlar">${OG.ozetler.map(o => `<li><div><b>${h(o.kitap)}</b><div class="soluk kucuk">${tarih(o.tarih)}</div></div>${o.puan !== '' ? puanli(o.puan) : o.okundu ? '<span class="rozet iyi">Değerlendirildi</span>' : '<span class="rozet">Gönderildi</span>'}${o.guclu || o.not ? `<details><summary>Geri bildirimi oku</summary>${o.guclu ? `<p><b>Güçlü yanın:</b> ${h(o.guclu)}</p>` : ''}${o.gelisim ? `<p><b>Geliştirebileceğin yan:</b> ${h(o.gelisim)}</p>` : ''}${o.not ? `<p><b>Öğretmeninin notu:</b> ${h(o.not)}</p>` : ''}</details>` : ''}</li>`).join('')}</ul>` : '<p class="soluk">Henüz özet göndermedin. İlk kitabını yukarıdan ekle.</p>'}</div></div>`;
   const al = yuvalar($('#yv'));
   $('#cik').onclick = () => { OG = null; giris(); };
-  const gonder = deg => is($('#yf .ana'), 'Gönderiliyor…', async () => {
+  const gonder = () => is($('#yf .ana'), 'Gönderiliyor…', async () => {
     const s = al(); if (!s.length) throw new Error('Formun en az bir sayfasının fotoğrafını ekle.');
-    const r = await cagir('ogrenciYukle', OG.t, { kitap: $('#kitap').value, sayfalar: s, degistir: deg });
-    if (r.ayni) return sor('Bu kitabı daha önce gönderdin', 'Eski fotoğrafların yerine yenileri konsun mu?', 'Yenileriyle değiştir', async () => { pencereKapat(); await gonder(true); });
+    const r = await cagir('ogrenciYukle', OG.t, { kitap: $('#kitap').value, sayfalar: s });
     OG = { t: OG.t, ...r.veri }; ogrenciEkrani(); scrollTo(0, 0); bildir('Özetin gönderildi.');
   });
-  $('#yf').onsubmit = e => { e.preventDefault(); gonder(false); };
+  $('#yf').onsubmit = e => { e.preventDefault(); gonder(); };
 }
 
 /* ================= öğretmen: çatı ================= */
