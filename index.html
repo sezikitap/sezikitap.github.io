@@ -375,7 +375,7 @@ const RENK = ['mavi', 'gul', 'amber', 'yesil'];
 const YEREL = !!window.KA_YEREL; // internetsiz masaüstü sürümü
 const SITE = !!window.KA_SITE; // GitHub'daki site
 let V = null, OG = null, TOK = '', GEN = {};
-const D = { sayfa: 'ozet', sinif: '', ara: '', ogSinif: '', ogAra: '', silinenler: false, rapor: null };
+const D = { sayfa: 'ozet', sinif: '', ara: '', ogSinif: '', ogAra: '', rapor: null };
 
 function cagir(fn, ...a) {
   return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => {
@@ -611,25 +611,23 @@ async function ozetAc(id) {
 
 /* ================= öğrenciler ================= */
 function ogrenciSayfa() {
-  return `<div class="ucuca"><h2>${D.silinenler ? 'Silinen öğrenciler' : 'Öğrenciler'}</h2><div class="yan">${D.silinenler ? '<button class="btn" id="sil0">Öğrenci listesine dön</button>' : '<button class="btn ana" id="yeni">Öğrenci ekle</button><button class="btn" id="toplu">Toplu liste ekle</button><button class="btn" id="sinifB">Sınıflar</button><button class="btn" id="sil1">Silinenler</button>'}</div></div>
+  return `<div class="ucuca"><h2>Öğrenciler</h2><div class="yan"><button class="btn ana" id="yeni">Öğrenci ekle</button><button class="btn" id="toplu">Toplu liste ekle</button><button class="btn" id="sinifB">Sınıflar</button></div></div>
   <div class="yan"><div class="uzar"><label for="oara">Ara</label><input id="oara" type="search" value="${h(D.ogAra)}"></div><div class="uzar"><label for="osin">Sınıf</label><select id="osin"><option value="">Tüm sınıflar</option>${V.siniflar.map(s => `<option${s === D.ogSinif ? ' selected' : ''}>${h(s)}</option>`).join('')}</select></div></div><div id="oliste"></div>`;
 }
 function ogrenciBagla() {
   const ciz = () => {
     D.ogAra = $('#oara').value; D.ogSinif = $('#osin').value; const q = katla(D.ogAra);
-    const l = (D.silinenler ? V.ogrenciler.filter(o => o.silindi) : V.aktif).filter(o => (!D.ogSinif || o.sinif === D.ogSinif) && (!q || katla(o.ad).includes(q) || o.no.startsWith(q)));
-    $('#oliste').innerHTML = l.length ? `<div class="ucuca" style="margin-bottom:10px"><span class="soluk">${l.length} öğrenci</span><button class="btn az ${D.silinenler ? '' : 'sil'}" id="secili" disabled>${D.silinenler ? 'Seçilenleri geri al' : 'Seçilenleri sil'}</button></div>
-    <div class="tablo"><table><thead><tr><th><input type="checkbox" id="hep" aria-label="Tümünü seç"></th><th>No</th><th>Ad soyad</th><th>Sınıf</th><th class="sag">Özet</th><th></th></tr></thead><tbody>${l.map(o => `<tr><td><input type="checkbox" class="sc" value="${o.id}" aria-label="${h(o.ad)} seç"></td><td class="sayi">${h(o.no)}</td><td>${h(o.ad)}</td><td>${h(o.sinif)}</td><td class="sag sayi">${V.ozetler.filter(x => x.ogrId === o.id).length}</td><td class="sag">${D.silinenler ? '' : `<button class="btn az duz" data-id="${o.id}">Düzenle</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="soluk">${V.aktif.length || D.silinenler ? 'Öğrenci bulunamadı.' : 'Henüz öğrenci yok. “Toplu liste ekle” ile sınıf listenizi Excel’den yükleyebilir ya da yapıştırabilirsiniz.'}</p>`;
+    const l = V.aktif.filter(o => (!D.ogSinif || o.sinif === D.ogSinif) && (!q || katla(o.ad).includes(q) || o.no.startsWith(q)));
+    $('#oliste').innerHTML = l.length ? `<div class="ucuca" style="margin-bottom:10px"><span class="soluk">${l.length} öğrenci</span><button class="btn az sil" id="secili" disabled>Seçilenleri sil</button></div>
+    <div class="tablo"><table><thead><tr><th><input type="checkbox" id="hep" aria-label="Tümünü seç"></th><th>No</th><th>Ad soyad</th><th>Sınıf</th><th class="sag">Özet</th><th></th></tr></thead><tbody>${l.map(o => `<tr><td><input type="checkbox" class="sc" value="${o.id}" aria-label="${h(o.ad)} seç"></td><td class="sayi">${h(o.no)}</td><td>${h(o.ad)}</td><td>${h(o.sinif)}</td><td class="sag sayi">${V.ozetler.filter(x => x.ogrId === o.id).length}</td><td class="sag"><button class="btn az duz" data-id="${o.id}">Düzenle</button></td></tr>`).join('')}</tbody></table></div>` : `<p class="soluk">${V.aktif.length ? 'Öğrenci bulunamadı.' : 'Henüz öğrenci yok. “Toplu liste ekle” ile sınıf listenizi Excel’den yükleyebilir ya da yapıştırabilirsiniz.'}</p>`;
     if (!l.length) return;
     const sec = () => $$('.sc:checked').map(c => c.value), g = () => $('#secili').disabled = !sec().length;
     $('#hep').onchange = e => { $$('.sc').forEach(c => c.checked = e.target.checked); g(); }; $$('.sc').forEach(c => c.onchange = g);
-    $('#secili').onclick = e => D.silinenler ? is(e.target, 'Bekleyin…', async () => { await cagir('ogrenciSil', TOK, sec(), true); await yukle(); bildir('Geri alındı.'); })
-      : sor(sec().length + ' öğrenci silinsin mi?', 'Öğrenciler ve özetleri listelerden ve raporlardan çıkar. “Silinenler” bölümünden geri alabilirsiniz.', 'Sil', ((ids) => async () => { await cagir('ogrenciSil', TOK, ids, false); await yukle(); pencereKapat(); bildir('Silindi.'); })(sec()));
+    $('#secili').onclick = e => sor(sec().length + ' öğrenci silinsin mi?', 'Öğrenciler ve özetleri listelerden ve raporlardan çıkar. Geri almak için yedekten geri yüklemeniz gerekir.', 'Sil', ((ids) => async () => { await cagir('ogrenciSil', TOK, ids, false); await yukle(); pencereKapat(); bildir('Silindi.'); })(sec()));
     $$('.duz').forEach(b => b.onclick = () => ogrenciForm(V.og[b.dataset.id]));
   };
   $('#oara').oninput = ciz; $('#osin').onchange = ciz; ciz();
-  if (D.silinenler) { $('#sil0').onclick = () => { D.silinenler = false; panel(); }; return; }
-  $('#sil1').onclick = () => { D.silinenler = true; panel(); }; $('#yeni').onclick = () => ogrenciForm(null); $('#toplu').onclick = topluEkle; $('#sinifB').onclick = sinifPencere;
+  $('#yeni').onclick = () => ogrenciForm(null); $('#toplu').onclick = topluEkle; $('#sinifB').onclick = sinifPencere;
 }
 function ogrenciForm(o) {
   const p = pencere(`${pBaslik(o ? 'Öğrenciyi düzenle' : 'Öğrenci ekle')}<form class="alanlar" id="of"><div><label for="fa">Ad soyad</label><input id="fa" type="text" required value="${h(o && o.ad)}"></div><div class="yan"><div class="uzar"><label for="fn">Okul numarası</label><input id="fn" type="text" inputmode="numeric" value="${h(o && o.no)}"></div><div class="uzar"><label for="fs">Sınıf</label><input id="fs" type="text" required list="fsl" placeholder="7/C" value="${h(o ? o.sinif : D.ogSinif)}"><datalist id="fsl">${V.siniflar.map(s => `<option value="${h(s)}">`).join('')}</datalist></div></div><p class="hata" role="alert"></p><button class="btn ana">${o ? 'Kaydet' : 'Ekle'}</button></form>`);
