@@ -316,6 +316,41 @@ function xlsOku(buf) {
   return sayfalar.map(x => ({ ad: x.ad, satir: Array.from(x.satir, r => Array.from(r || [], v => v ?? '')) }));
 }
 
+/* PDF sınıf listesi okuma (pdf.js, sitenin kendi dosyası; liste tarayıcıdan dışarı çıkmaz) */
+async function pdfOku(buf) {
+  const yol = window.KA_SITE ? new URL('.', location.href).href : 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.149/legacy/build/';
+  const L = await import(yol + 'pdf.min.mjs'); L.GlobalWorkerOptions.workerSrc = yol + 'pdf.worker.min.mjs';
+  const d = await L.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise, satir = [['S.No', 'Öğrenci No', 'Adı Soyadı', 'Sınıfı']]; let yazi = 0, bas = null;
+  const n = s => katla(s).replace(/[ .]/g, ''), AS = ['adisoyadi', 'adsoyad', 'adivesoyadi', 'ogrenciadisoyadi', 'ogrencininadisoyadi'], AD = ['adi', 'ad', 'ogrenciadi'], SOY = ['soyadi', 'soyad', 'ogrencisoyadi'];
+  // eski yazı tiplerinde Türkçe harfler Batı Avrupa karşılıklarıyla gelebilir
+  const tr = s => s.replace(/[ÝÞÐýþðĠġĢ]/g, c => ({ 'Ý': 'İ', 'Þ': 'Ş', 'Ð': 'Ğ', 'ý': 'ı', 'þ': 'ş', 'ð': 'ğ', 'Ġ': 'İ', 'ġ': 'Ş', 'Ģ': 'ş' }[c])).normalize('NFC');
+  for (let s = 1; s <= d.numPages; s++) {
+    const sayfa = await d.getPage(s), t = (await sayfa.getTextContent()).items.filter(x => x.str && x.str.trim()).map(x => ({ m: tr(x.str), x: x.transform[4], y: x.transform[5], g: x.width, b: Math.abs(x.transform[3]) || Math.abs(x.transform[0]) || 8 }));
+    yazi += t.length; t.sort((a, b) => b.y - a.y || a.x - b.x);
+    const sat = []; for (const x of t) { const r = sat[sat.length - 1]; if (r && Math.abs(r.y - x.y) < Math.min(r.b, x.b) * .45) r.l.push(x); else sat.push({ y: x.y, b: x.b, l: [x] }); }
+    for (const r of sat) {
+      r.l.sort((a, b) => a.x - b.x); const h = []; // yakın parçaları aynı hücrede birleştir
+      for (const x of r.l) { const o = h[h.length - 1], ara = o ? x.x - o.s : 0; if (o && ara < x.b * .9 && !(/^\d+$/.test(o.m.trim()) && ara > x.b * .15)) { o.m += (ara > x.b * .12 && !/\s$/.test(o.m) ? ' ' : '') + x.m; o.s = x.x + x.g; } else h.push({ m: x.m, x: x.x, s: x.x + x.g }); }
+      h.forEach(c => c.m = c.m.replace(/\s+/g, ' ').trim());
+      const ia = h.findIndex(c => AS.includes(n(c.m)) || AD.includes(n(c.m))), is2 = h.findIndex(c => SOY.includes(n(c.m)));
+      if (ia >= 0 && h.length > 1) { const son = Math.max(ia, is2), sonra = h[son + 1]; bas = { x: h[ia].x, son: sonra ? sonra.x : Infinity }; continue; }
+      const tum = h.map(c => c.m).join(' '), e = /^(\d{1,3})\s+(\d{1,6})\s+(?=\p{L})|^(\d{1,6})[.)]?\s+(?=\p{L})/u.exec(tum);
+      if (e && !/^\d{1,2}\s*\.\s*Sınıf/i.test(tum)) {
+        // ad sütunu: numaralardan sonra gelen, bir sonraki başlığa kadar olan harfli hücreler
+        let k = 0; while (k < h.length && /^[\d.)\s]+$/.test(h[k].m)) k++;
+        const ad = []; for (; k < h.length; k++) { const m = k ? h[k].m : h[k].m.replace(/^[\d.)\s]+/, ''); if (/\d/.test(m) || /^(Kız|Erkek|K|E|Kadın)$/i.test(m) || (ad.length && bas && h[k].x >= bas.son - 25)) break; ad.push(m.replace(/ (Kız|Erkek)$/i, '')); }
+        const kalan = h.slice(k).map(c => c.m).join(' '), sn = /(?:^|\s)(\d{1,2})\s*[\/-]\s*(\p{L})(?=\s|$)/u.exec(kalan) || /(\d{1,2})\s*\.?\s*Sınıf[^\d]{0,60}?(\p{L})\s*Şubesi/iu.exec(kalan);
+        if (ad.length) { satir.push([e[1] || '', e[1] ? e[2] : e[3], ad.join(' '), sn ? sn[1] + '/' + sn[2].toLocaleUpperCase('tr') : '']); continue; }
+      }
+      satir.push(['', '', '', '', tum]);
+    }
+  }
+  if (!yazi) throw new Error('resim');
+  // tek numara sütunu 1, 2, 3… diye gidiyorsa okul numarası değil sıra numarasıdır
+  const tek = satir.slice(1).filter(r => r[2] && !r[0]); if (tek.length > 4 && tek.filter((r, i) => i && +r[1] === +tek[i - 1][1] + 1).length > tek.length * .8) tek.forEach(r => { r[0] = r[1]; r[1] = ''; });
+  return [{ satir }];
+}
+
 /* ================= temel ================= */
 const $ = (s, k) => (k || document).querySelector(s), $$ = (s, k) => [...(k || document).querySelectorAll(s)];
 const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -346,7 +381,7 @@ let bz; function bildir(m) { $('#bildirim').textContent = m; clearTimeout(bz); b
 async function is(btn, yazi, fn) {
   const es = btn && btn.innerHTML, ha = btn && btn.closest('form,.pen,.kutu') && $('.hata', btn.closest('form,.pen,.kutu'));
   if (btn) { if (btn.disabled) return; btn.disabled = true; if (yazi) btn.textContent = yazi; } if (ha) ha.textContent = '';
-  try { return await fn(); } catch (e) { if (e.yeni && $('.hata')) $('.hata').textContent = e.message; else if (ha && ha.isConnected) ha.textContent = e.message; else bildir(e.message); }
+  try { return await fn(); } catch (e) { if (ha && ha.isConnected) ha.textContent = e.message; else bildir(e.message); }
   finally { if (btn) { btn.disabled = false; if (yazi) btn.innerHTML = es; } }
 }
 const yildiz = (p, iri) => `<span class="yildiz${iri ? ' iri' : ''}" role="img" aria-label="10 üzerinden ${sy(p)} yıldız">★★★★★★★★★★<i style="width:${p * 10}%">★★★★★★★★★★</i></span>`;
@@ -398,27 +433,13 @@ function yuvalar(kok) {
 }
 
 /* ================= giriş ================= */
-/** Okul kodu öğretmenin paylaştığı bağlantıdan (?k=) gelir ve cihazda saklanır. */
-let KOD = null;
-function okulKodu(yeni) {
-  if (yeni !== undefined) { KOD = yeni; try { yeni ? localStorage.setItem('ka-kod', yeni) : localStorage.removeItem('ka-kod'); } catch (e) {} }
-  if (KOD === null) { KOD = new URLSearchParams(location.search).get('k') || ''; if (!KOD) try { KOD = localStorage.getItem('ka-kod') || ''; } catch (e) {} }
-  return KOD;
-}
 const baslik = alt => `<div class="firca"><h1>Kitap Analizi</h1><p>${h(alt)}</p></div>`;
 function giris() {
   $('#kok').innerHTML = `<div class="dar">${baslik(GEN.okul || 'Okuduğun kitabı anlat')}
   <form class="kutu mavi alanlar" id="ogf"><div><label for="kim">Adın soyadın veya okul numaran</label><input class="buyuk" id="kim" type="text" autocomplete="off" required></div>
-  ${GEN.kod && !okulKodu() ? '<div id="kodAlan"><label for="okod">Okul kodu</label><input id="okod" type="text" autocomplete="off" autocapitalize="characters" required></div>' : ''}<div id="sinifSec" class="yan"></div><p class="hata" role="alert"></p><button class="btn ana genis">Gir</button></form>
+<div><label for="ogs">Şifren</label><input class="buyuk" id="ogs" type="password" autocomplete="current-password" autocapitalize="none" required></div><p class="hata" role="alert"></p><button class="btn ana genis">Gir</button></form>
   <button class="link" id="ogrt">Öğretmen girişi</button></div>`;
-  const gir = (s, b) => is(b, 'Bakılıyor…', async () => {
-    const kod = $('#okod') ? $('#okod').value.trim().toUpperCase() : okulKodu();
-    let r; try { r = await cagir('ogrenciGir', $('#kim').value, s || '', kod); } catch (e) { if (!e.message.startsWith('KOD:')) throw e; const k = $('#kim').value; okulKodu(''); if (!$('#okod')) { giris(); $('#kim').value = k; } throw Object.assign(new Error(e.message.slice(5)), { yeni: 1 }); }
-    if (kod) okulKodu(kod);
-    if (r.sec) { $('#sinifSec').innerHTML = '<b>Sınıfını seç:</b>' + r.sec.map(x => `<button type="button" class="btn">${h(x)}</button>`).join(''); $$('#sinifSec button').forEach(x => x.onclick = () => gir(x.textContent, x)); return; }
-    OG = { t: r.t, ...r.veri }; ogrenciEkrani();
-  });
-  $('#ogf').onsubmit = e => { e.preventDefault(); $('#sinifSec').innerHTML = ''; gir('', $('#ogf .ana')); };
+  $('#ogf').onsubmit = e => { e.preventDefault(); is($('#ogf .ana'), 'Bakılıyor…', async () => { const r = await cagir('ogrenciGir', $('#kim').value, $('#ogs').value); OG = { t: r.t, ...r.veri }; ogrenciEkrani(); }); };
   $('#ogrt').onclick = ogretmenGiris;
 }
 function ogretmenGiris() {
@@ -431,7 +452,7 @@ function ogretmenGiris() {
   <button class="link" id="geri">Öğrenci girişine dön</button></div>`;
   $('#geri').onclick = giris;
   $('#f').onsubmit = e => { e.preventDefault(); is($('#f .ana'), 'Bekleyin…', async () => {
-    const r = k ? await cagir('ilkHesap', { site: SITE, okul: $('#okul').value, ad: $('#ad').value, kullanici: $('#ku').value, sifre: $('#si').value }) : await cagir('ogretmenGir', $('#ku').value, $('#si').value);
+    const r = k ? await cagir('ilkHesap', { okul: $('#okul').value, ad: $('#ad').value, kullanici: $('#ku').value, sifre: $('#si').value }) : await cagir('ogretmenGir', $('#ku').value, $('#si').value);
     GEN.kurulu = true; oturum(r.t); await yukle();
   }); };
 }
@@ -459,7 +480,7 @@ function ogrenciEkrani() {
 async function yukle() { V = await cagir('veri', TOK); hazirla(); panel(); }
 function hazirla() {
   V.og = Object.fromEntries(V.ogrenciler.map(o => [o.id, o]));
-  if (SITE) V.url = location.origin + location.pathname + (V.kod ? '?k=' + V.kod : '');
+  if (SITE) V.url = location.origin + location.pathname.replace(/index\.html$/, '');
   V.aktif = V.ogrenciler.filter(o => !o.silindi).sort((a, b) => sirala(a.sinif, b.sinif) || sirala(a.ad, b.ad));
   V.oz = V.ozetler.filter(o => V.og[o.ogrId] && !V.og[o.ogrId].silindi);
   V.oz.forEach(o => o.p = o.ogretmenPuan !== '' ? o.ogretmenPuan : o.aiPuan);
@@ -608,7 +629,7 @@ function listeCoz(satir, sinif) {
     for (const r of satir.slice(bi + 1)) {
       const o = { no: g(r, m.no).replace(/\.0$/, ''), ad: (m.as >= 0 ? g(r, m.as) : g(r, m.ad) + ' ' + g(r, m.soyad)).replace(/\s+/g, ' ').trim() };
       const veri = /\p{L}{2}/u.test(o.ad) && !['adisoyadi', 'adsoyad', 'adisoyad'].includes(n(o.ad)) && (m.no < 0 || o.no === '' || sayi(o.no));
-      if (!veri || (sira >= 0 && !sayi(r[sira]))) { const y = adSinif(r.join(' ')); if (y && l.length && y !== ad) { ad = y; b++; once = 0; } continue; }
+      if (!veri || (sira >= 0 && !sayi(r[sira]))) { const y = adSinif(r.join(' ')); if (y && y !== ad) { ad = y; if (l.length) b++; once = 0; } continue; }
       if (sira >= 0) { const s = +g(r, sira); if (s <= once) { b++; ad = ''; } once = s; }
       l.push({ ...o, b, sinif: g(r, m.sinif) || ad });
     }
@@ -621,13 +642,13 @@ function listeCoz(satir, sinif) {
 /** Dosyayı uzantısına değil içeriğine göre açar: .xls, .xlsx, web tablosu ya da düz metin. */
 async function dosyaOku(f) {
   const a = await f.arrayBuffer(), u = new Uint8Array(a);
-  if (u[0] === 0xD0 && u[1] === 0xCF) return xlsOku(a); if (u[0] === 0x50 && u[1] === 0x4B) return xlsxOku(a);
+  if (u[0] === 0xD0 && u[1] === 0xCF) return xlsOku(a); if (u[0] === 0x50 && u[1] === 0x4B) return xlsxOku(a); if (u[0] === 0x25 && u[1] === 0x50 && u[2] === 0x44) return pdfOku(a);
   let t = new TextDecoder(u[0] === 0xFF && u[1] === 0xFE ? 'utf-16le' : 'utf-8').decode(u); if (t.includes('\uFFFD')) t = new TextDecoder('windows-1254').decode(u);
   return [{ satir: /<table/i.test(t) ? htmlTablo(t) : csvOku(t) }];
 }
 function topluEkle() {
   let dosya = null, l = [], bol = [];
-  const p = pencere(`${pBaslik('Toplu liste ekle')}<div class="alanlar"><div><label for="td">Excel dosyası (e-Okul’dan indirdiğiniz listeler de olur, birden çok seçebilirsiniz)</label><input id="td" type="file" multiple accept=".xls,.xlsx,.csv,.txt"></div><div><label for="tm">ya da listeyi yapıştırın</label><textarea id="tm" rows="5" placeholder="628 Ceylin Özcan&#10;694 Neslihan Uzun"></textarea></div><div id="tsk"><label for="ts">Sınıf (listede yazmıyorsa)</label><input id="ts" type="text" list="tsl" placeholder="7/C" value="${h(D.ogSinif)}"></div><datalist id="tsl">${V.siniflar.map(s => `<option value="${h(s)}">`).join('')}</datalist><div id="to" class="alanlar"></div></div><p class="hata" role="alert"></p><button class="btn ana" id="te" disabled>Öğrencileri ekle</button>`);
+  const p = pencere(`${pBaslik('Toplu liste ekle')}<div class="alanlar"><div><label for="td">Excel veya PDF dosyası (e-Okul’dan indirdiğiniz listeler olur, birden çok seçebilirsiniz)</label><input id="td" type="file" multiple accept=".xls,.xlsx,.pdf,.csv,.txt"></div><div><label for="tm">ya da listeyi yapıştırın</label><textarea id="tm" rows="5" placeholder="628 Ceylin Özcan&#10;694 Neslihan Uzun"></textarea></div><div id="tsk"><label for="ts">Sınıf (listede yazmıyorsa)</label><input id="ts" type="text" list="tsl" placeholder="7/C" value="${h(D.ogSinif)}"></div><datalist id="tsl">${V.siniflar.map(s => `<option value="${h(s)}">`).join('')}</datalist><div id="to" class="alanlar"></div></div><p class="hata" role="alert"></p><button class="btn ana" id="te" disabled>Öğrencileri ekle</button>`);
   const durum = () => {
     const cok = bol.length > 1, ek = bol.filter(x => !x.sinif).length, n = bol.filter(x => x.sinif).reduce((a, x) => a + x.l.length, 0), b = $('#te', p); b.disabled = !n || (!cok && !!ek); b.textContent = cok && n ? n + ' öğrenciyi ekle' : 'Öğrencileri ekle';
     if ($('#tu', p)) $('#tu', p).textContent = ek ? ek + ' listenin sınıfı yazılmadı. Sınıfı boş kalan listeler eklenmez.' : '';
@@ -635,19 +656,24 @@ function topluEkle() {
   const coz = () => {
     const g = dosya || [$('#tm', p).value.split('\n').map(s => s.split(/\t|;/))], ts = $('#ts', p).value.trim(), kayit = {}; V.aktif.forEach(o => { if (o.no) kayit[o.no] = o; });
     bol = []; g.forEach(s => { const x = {}; listeCoz(s, g.length > 1 ? '' : ts).forEach(o => (x[o.b] = x[o.b] || []).push(o)); bol.push(...Object.values(x).map(l => ({ l, sinif: l[0].sinif, karma: l.some(o => o.sinif !== l[0].sinif) }))); });
+    // aynı ad farklı öğrencilerle yeniden geçiyorsa ayrı sınıftır (e-Okul'da farklı türdeki şubeler aynı adı taşıyabilir)
+    let ayri = 0; const gorulen = {}; bol.forEach(x => {
+      if (!x.sinif || x.karma) return; const k = katla(x.sinif), nolar = new Set(x.l.map(o => o.no + katla(o.ad))), ayni = (gorulen[k] || []).some(y => [...nolar].filter(q => y.has(q)).length > nolar.size / 2);
+      (gorulen[k] = gorulen[k] || []).push(nolar); if (gorulen[k].length > 1 && !ayni) { x.sinif += ' ' + gorulen[k].length; x.ayri = true; ayri++; }
+    });
     // adı yazmayan liste daha önce eklenmiş bir sınıfsa adını öner
     bol.forEach(x => { if (x.sinif || bol.length < 2) return; const s = {}; x.l.forEach(o => { const k = kayit[o.no]; if (k && katla(k.ad) === katla(o.ad)) s[k.sinif] = (s[k.sinif] || 0) + 1; }); const e = Object.entries(s).sort((a, b) => b[1] - a[1])[0]; if (e && e[1] > x.l.length / 2) x.sinif = e[0]; });
     const top = bol.reduce((a, x) => a + x.l.length, 0), cok = bol.length > 1; $('#tsk', p).hidden = cok;
     $('#to', p).innerHTML = !top ? (dosya || $('#tm', p).value.trim() ? '<p class="hata">Öğrenci bulunamadı. Dosyada ad soyad ve numara sütunları olmalı.</p>' : '')
-      : cok ? `<p><b>${bol.length} sınıf listesi, ${top} öğrenci bulundu.</b> Dosyada sınıf adı yazmayan listelerin sınıfını yazın. Listeyi ilk öğrencilerinden tanıyabilirsiniz.</p><p class="hata" id="tu"></p><div class="tablo" style="max-height:340px;overflow:auto"><table><thead><tr><th>Sınıf</th><th>Liste</th></tr></thead><tbody>${bol.map((x, i) => `<tr><td style="width:110px"><input type="text" data-b="${i}" list="tsl" aria-label="${i + 1}. listenin sınıfı" placeholder="7/C" value="${h(x.karma ? 'karışık' : x.sinif)}"${x.karma ? ' disabled' : ''}></td><td><b>${x.l.length} öğrenci</b><br><span class="soluk kucuk">${h(x.l.slice(0, 3).map(o => (o.no + ' ' + o.ad).trim()).join(', '))}${x.l.length > 3 ? '…' : ''}</span></td></tr>`).join('')}</tbody></table></div>`
+      : cok ? `<p><b>${bol.length} sınıf listesi, ${top} öğrenci bulundu.</b>${bol.some(x => !x.sinif) ? ' Dosyada sınıf adı yazmayan listelerin sınıfını yazın. Listeyi ilk öğrencilerinden tanıyabilirsiniz.' : ''}${ayri ? ` ${ayri} listenin sınıf adı dosyada ikinci kez geçiyor. Ayrı sınıf olarak eklenecek, adını değiştirebilirsiniz.` : ''}</p><p class="hata" id="tu"></p><div class="tablo" style="max-height:340px;overflow:auto"><table><thead><tr><th>Sınıf</th><th>Liste</th></tr></thead><tbody>${bol.map((x, i) => `<tr><td style="width:110px"><input type="text" data-b="${i}" list="tsl" aria-label="${i + 1}. listenin sınıfı" placeholder="7/C" value="${h(x.karma ? 'karışık' : x.sinif)}"${x.karma ? ' disabled' : ''}></td><td><b>${x.l.length} öğrenci</b>${x.ayri ? ' <span class="hata">aynı ad ikinci kez</span>' : ''}<br><span class="soluk kucuk">${h(x.l.slice(0, 3).map(o => (o.no + ' ' + o.ad).trim()).join(', '))}${x.l.length > 3 ? '…' : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : `<p><b>${top} öğrenci bulundu.</b>${bol[0].l.some(o => !o.sinif) ? ' <span class="hata">Sınıfları belli değil, yukarıya sınıfı yazın.</span>' : ''}</p><div class="tablo" style="max-height:220px;overflow:auto"><table><tbody>${bol[0].l.map(o => `<tr><td class="sayi">${h(o.no)}</td><td>${h(o.ad)}</td><td>${h(o.sinif)}</td></tr>`).join('')}</tbody></table></div>`;
     $$('[data-b]', p).forEach(e => e.oninput = () => { bol[e.dataset.b].sinif = e.value.trim(); durum(); }); durum();
   };
   $('#ts', p).oninput = coz; $('#tm', p).oninput = () => { dosya = null; $('#td', p).value = ''; coz(); };
   $('#td', p).onchange = async e => {
     const f = [...e.target.files], ht = []; dosya = f.length ? [] : null;
-    for (const x of f) try { for (const s of await dosyaOku(x)) if (s.satir.some(r => r.some(c => c !== ''))) dosya.push(s.satir); } catch (h2) { console.error(h2); ht.push(x.name + (/şifreli/.test(h2.message) ? ' şifreli' : '')); }
-    coz(); if (ht.length) { $('.hata[role=alert]', p).textContent = 'Okunamayan dosya: ' + ht.join(', ') + '. Excel’de açıp “Farklı Kaydet” ile .xlsx olarak kaydedin ve yeniden seçin.'; } else $('.hata[role=alert]', p).textContent = '';
+    for (const x of f) try { for (const s of await dosyaOku(x)) if (s.satir.some(r => r.some(c => c !== ''))) dosya.push(s.satir); } catch (h2) { console.error(h2); ht.push(x.name + (/şifreli|password/i.test(h2.message) ? ' (şifreli)' : h2.message === 'resim' ? ' (taranmış resim, içinde yazı yok)' : '')); }
+    coz(); if (ht.length) { $('.hata[role=alert]', p).textContent = 'Okunamayan dosya: ' + ht.join(', ') + '. Listeyi e-Okul’dan Excel ya da PDF olarak yeniden indirip seçin.'; } else $('.hata[role=alert]', p).textContent = '';
   };
   $('#te', p).onclick = e => is(e.target, 'Ekleniyor…', async () => { l = bol.filter(x => x.sinif).flatMap(x => x.l.map(o => ({ no: o.no, ad: o.ad, sinif: x.karma ? o.sinif : x.sinif }))); const r = await cagir('ogrenciEkle', TOK, l); await yukle(); pencereKapat(); bildir(`${r.yeni} öğrenci eklendi${r.guncel ? ', ' + r.guncel + ' öğrenci güncellendi' : ''}${r.atlanan.length ? ', ' + r.atlanan.length + ' satır atlandı: ' + r.atlanan.slice(0, 3).join(', ') : ''}.`); });
 }
@@ -724,8 +750,8 @@ function indir(ad, blob) { const a = document.createElement('a'); a.href = URL.c
 function ayarSayfa() {
   const y = V.ben.yonetici, a = V.ayar;
   return `<h2>Ayarlar</h2><div class="iki">
-  <div class="kutu mavi alanlar"><h3>Öğrenci bağlantısı</h3><p>${YEREL ? 'Öğrenciler aynı Wi-Fi ağına bağlı telefondan bu kodu okutur ya da adresi yazar. Bu sırada program açık kalmalı.' : SITE ? 'Bu adresi veya karekodu öğrencilerle paylaşın. Okul kodu: <b>' + h(V.kod) + '</b>' : 'Bu adresi öğrencilerle paylaşın.'}</p><div id="qr">${SITE ? qrSvg(V.url, 200) : ''}</div><input type="text" readonly value="${h(V.url)}" id="au"><div class="yan"><button class="btn" id="ak">Kopyala</button>${YEREL ? '<button class="btn" data-a="klasorAc">Dosya klasörünü aç</button>' : `${SITE && y ? '<button class="btn" id="yk">Kodu yenile</button>' : ''}<a class="btn" target="_blank" rel="noopener" href="${h(V.klasor)}">Drive klasörünü aç</a>`}</div><p class="soluk kucuk" id="kly"></p></div>
-  ${y ? `<form class="kutu amber alanlar" id="af"><h3>Genel</h3><div><label for="ao">Okulun adı</label><input id="ao" type="text" value="${h(a.okul)}"></div><div><label for="ay">Eğitim yılı</label><input id="ay" type="text" value="${h(a.yil)}" pattern="\\d{4}-\\d{4}"></div><label class="secenek"><input type="checkbox" id="ag"${a.yildizGorunsun ? ' checked' : ''}> Öğrenciler yıldızlarını görsün</label><p class="hata" role="alert"></p><button class="btn ana">Kaydet</button></form>
+  <div class="kutu mavi alanlar"><h3>Öğrenci bağlantısı</h3><p>${YEREL ? 'Öğrenciler aynı Wi-Fi ağına bağlı telefondan bu kodu okutur ya da adresi yazar. Bu sırada program açık kalmalı.' : SITE ? 'Bu adresi veya karekodu öğrencilerle paylaşın.' : 'Bu adresi öğrencilerle paylaşın.'}</p><div id="qr">${SITE ? qrSvg(V.url, 200) : ''}</div><input type="text" readonly value="${h(V.url)}" id="au"><div class="yan"><button class="btn" id="ak">Kopyala</button>${YEREL ? '<button class="btn" data-a="klasorAc">Dosya klasörünü aç</button>' : `<a class="btn" target="_blank" rel="noopener" href="${h(V.klasor)}">Drive klasörünü aç</a>`}</div><p class="soluk kucuk" id="kly"></p></div>
+  ${y ? `<form class="kutu amber alanlar" id="af"><h3>Genel</h3><div><label for="ao">Okulun adı</label><input id="ao" type="text" value="${h(a.okul)}"></div><div><label for="ay">Eğitim yılı</label><input id="ay" type="text" value="${h(a.yil)}" pattern="\\d{4}-\\d{4}"></div><div><label for="ax">Öğrenci şifresinin başlangıcı</label><input id="ax" type="text" autocapitalize="none" value="${h(a.onek)}"><p class="soluk kucuk" id="axo"></p></div><label class="secenek"><input type="checkbox" id="ag"${a.yildizGorunsun ? ' checked' : ''}> Öğrenciler yıldızlarını görsün</label><p class="hata" role="alert"></p><button class="btn ana">Kaydet</button></form>
   ${YEREL ? '' : SITE ? `<div class="kutu yesil alanlar"><h3>Değerlendirme bilgisayarı</h3><p>Özetleri bu bilgisayardaki Kitap Analiz programı okur. Programı açın, sonra bir kez bağlayın. Yeniden bağlarsanız önceki bilgisayarın bağlantısı kesilir.</p>${a.sonOkuma ? `<p class="soluk">Son değerlendirme: ${tarih(a.sonOkuma)} ${a.sonOkuma.slice(11)}</p>` : ''}<p class="hata" role="alert"></p><button class="btn" id="pcb">Bu bilgisayarı bağla</button></div>` : `<div class="kutu yesil alanlar"><h3>Otomatik değerlendirme</h3><p>Özetleri bilgisayarınızdaki “Özetleri Değerlendir” programı okur. Program ilk açılışta bağlantı kodu ister.</p>${a.sonOkuma ? `<p class="soluk">Son değerlendirme: ${tarih(a.sonOkuma)} ${a.sonOkuma.slice(11)}</p>` : ''}<div id="kod"></div><p class="hata" role="alert"></p><button class="btn" id="ab">Bağlantı kodu al</button></div>`}
   <div class="kutu gul alanlar"><h3>Öğretmen hesapları</h3><ul class="satirlar">${V.ogretmenler.map(o => `<li><span><b>${h(o.ad)}</b> <span class="soluk">${h(o.kullanici)}${o.yonetici ? ', yönetici' : ''}</span></span>${o.id === V.ben.id ? '' : `<button class="btn az sil hs" data-id="${o.id}" data-ad="${h(o.ad)}">Sil</button>`}</li>`).join('')}</ul><button class="btn" id="ah">Öğretmen ekle</button></div>` : ''}
   <form class="kutu alanlar" id="sff"><h3>Şifremi değiştir</h3><div><label for="s1">Şu anki şifre</label><input id="s1" type="password" autocomplete="current-password" required></div><div><label for="s2">Yeni şifre (en az 6 karakter)</label><input id="s2" type="password" autocomplete="new-password" required></div><p class="hata" role="alert"></p><button class="btn ana">Şifreyi değiştir</button></form></div>`;
@@ -736,9 +762,9 @@ function ayarBagla() {
   if (YEREL) cagir('yerelBilgi', TOK).then(b => { if (!$('#qr')) return; $('#qr').innerHTML = b.qr; $('#au').value = b.adresler[0] || 'Bilgisayar bir ağa bağlı değil'; $('#kly').textContent = 'Dosyalar: ' + b.klasor + (b.adresler.length > 1 ? ' · Açılmazsa deneyin: ' + b.adresler.slice(1).join(', ') : ''); }).catch(e => bildir(e.message));
   $('#sff').onsubmit = e => { e.preventDefault(); is($('#sff .ana'), 'Bekleyin…', async () => { await cagir('sifreDegistir', TOK, $('#s1').value, $('#s2').value); e.target.reset(); bildir('Şifreniz değişti.'); }); };
   if (!V.ben.yonetici) return;
-  $('#af').onsubmit = e => { e.preventDefault(); is($('#af .ana'), 'Kaydediliyor…', async () => { await cagir('ayarKaydet', TOK, { okul: $('#ao').value, yil: $('#ay').value.trim(), yildizGorunsun: $('#ag').checked }); await yukle(); GEN.okul = V.ayar.okul; bildir('Kaydedildi.'); }); };
+  const axo = () => { $('#axo').textContent = `Ardından okul numarası gelir. 717 numaralı öğrencinin şifresi: ${$('#ax').value.trim()}717`; }; $('#ax').oninput = axo; axo();
+  $('#af').onsubmit = e => { e.preventDefault(); is($('#af .ana'), 'Kaydediliyor…', async () => { await cagir('ayarKaydet', TOK, { okul: $('#ao').value, yil: $('#ay').value.trim(), onek: $('#ax').value.trim(), yildizGorunsun: $('#ag').checked }); await yukle(); GEN.okul = V.ayar.okul; bildir('Kaydedildi.'); }); };
   if ($('#pcb')) $('#pcb').onclick = e => { const w = window.open('', '_blank'); is(e.target, 'Bağlanıyor…', async () => { try { const k = await cagir('baglantiKodu', TOK), u = 'http://127.0.0.1:47601/bagla#' + k; if (w) w.location.href = u; else location.href = u; } catch (h2) { if (w) w.close(); throw h2; } }); };
-  if ($('#yk')) $('#yk').onclick = () => sor('Okul kodu yenilensin mi?', 'Daha önce paylaştığınız bağlantı ve karekod artık çalışmaz; öğrencilere yenisini göndermeniz gerekir.', 'Yenile', async () => { await cagir('ayarKaydet', TOK, { yeniKod: true }); await yukle(); pencereKapat(); });
   if ($('#ab')) $('#ab').onclick = e => is(e.target, 'Bekleyin…', async () => { const k = await cagir('baglantiKodu', TOK); $('#kod').innerHTML = `<label for="kk">Bağlantı kodu</label><input id="kk" type="text" readonly value="${h(k)}"><p class="soluk kucuk" style="margin-top:6px">Kopyalandı. Programın penceresine yapıştırın. Kodu kimseyle paylaşmayın; yeni kod alınca eskisi geçersiz olur.</p>`; kopyala($('#kk')); });
   $$('.hs').forEach(b => b.onclick = () => sor('Hesap silinsin mi?', b.dataset.ad + ' artık sisteme giremez. Eklediği özetler kalır.', 'Sil', async () => { await cagir('hesapSil', TOK, b.dataset.id); await yukle(); pencereKapat(); }));
   $('#ah').onclick = () => { const p = pencere(`${pBaslik('Öğretmen ekle')}<form class="alanlar" id="hf"><div><label for="h1">Ad soyad</label><input id="h1" type="text" required></div><div><label for="h2">Kullanıcı adı</label><input id="h2" type="text" autocomplete="off" required></div><div><label for="h3">Şifre (en az 6 karakter)</label><input id="h3" type="text" autocomplete="off" required></div><p class="hata" role="alert"></p><button class="btn ana">Ekle</button></form>`);
