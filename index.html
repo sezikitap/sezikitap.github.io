@@ -555,7 +555,19 @@ async function dgrIzle() {
   if ($('#pencere').hidden && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) panel(); else { dgrCiz(); if ($('#liste')) $('#liste').innerHTML = ozetListe(); }
   bildir(DGR.olan || !DGR.hatalar.length ? DGR.olan + ' özet değerlendirildi.' : 'Değerlendirme yapılamadı.');
 }
-function ozetBagla() { const c = () => { D.ara = $('#ara').value; $('#liste').innerHTML = ozetListe(); }; $('#ara').oninput = c; c(); }
+function ozetBagla() { const c = () => { D.ara = $('#ara').value; $('#liste').innerHTML = ozetListe(); }; $('#ara').oninput = c; c();
+  const l = $('#liste'), sc = () => [...l.querySelectorAll('.osc')], say = () => { const n = sc().filter(x => x.checked).length, b = $('#ots'); b.disabled = !n; b.textContent = n ? `Seçilen ${n} özeti sil` : 'Seçilenleri sil'; $('#ohep').checked = n > 0 && n === sc().length; };
+  l.onchange = e => { if (e.target.id === 'ohep') sc().forEach(x => x.checked = e.target.checked); if (e.target.matches('.osc,#ohep')) say(); };
+  l.onclick = e => { if (e.target.id === 'ots') topluOzetSil(sc().filter(x => x.checked).map(x => x.value)); };
+}
+function topluOzetSil(idler) {
+  sor(idler.length + ' özet silinsin mi?', 'Seçilen özetler, yıldızları ve değerlendirmeleri silinir. Fotoğraflar ' + (YEREL ? '“_silinenler” klasörüne' : 'Google Drive çöp kutusuna') + ' taşınır.', idler.length + ' özeti sil', async () => {
+    let n = 0;
+    try { for (let i = 0; i < idler.length; i += 10) { const g = idler.slice(i, i + 10); await cagir('ozetSil', TOK, g); n += g.length; V.ozetler = V.ozetler.filter(x => !g.includes(x.id)); if ($('#evet')) $('#evet').textContent = `Siliniyor: ${n} / ${idler.length}`; } }
+    catch (e) { if (!n) throw e; hazirla(); panel(); throw new Error(`${n} özet silindi, kalanlar silinemedi: ${e.message}`); }
+    hazirla(); panel(); pencereKapat(); bildir(n + ' özet silindi.');
+  });
+}
 function ozetListe() {
   const q = katla(D.ara);
   if (!D.sinif && !q) {
@@ -566,9 +578,9 @@ function ozetListe() {
   const og = V.aktif.filter(o => !D.sinif || o.sinif === D.sinif), sat = [];
   og.forEach(o => { const ad = !q || katla(o.ad).includes(q) || o.no === q, oz = V.oz.filter(x => x.ogrId === o.id && (ad || katla(x.kitap).includes(q))).sort((a, b) => sirala(a.kitap, b.kitap)); if (ad || oz.length) sat.push([o, oz]); });
   if (!sat.length) return '<p class="soluk">Sonuç bulunamadı.</p>';
-  return `<div class="tablo ozt"><table><thead><tr><th>Öğrenci</th><th>Kitap</th><th>Tarih</th><th>Yıldız</th><th></th></tr></thead><tbody>${sat.map(([o, oz]) => {
+  return `${sat.some(s => s[1].length) ? '<div class="ucuca" style="margin-bottom:10px"><label class="secenek"><input type="checkbox" id="ohep"> Tüm özetleri seç</label><button class="btn az sil" id="ots" disabled>Seçilenleri sil</button></div>' : ''}<div class="tablo ozt"><table><thead><tr><th>Öğrenci</th><th>Kitap</th><th>Tarih</th><th>Yıldız</th><th></th></tr></thead><tbody>${sat.map(([o, oz]) => {
     const bas = r => `<td rowspan="${r}"><button class="link" data-a="karne" data-v="${o.id}">${h(o.ad)}</button><div class="soluk kucuk">${h(o.sinif)}${o.no ? ', ' + h(o.no) : ''}</div></td>`, son = r => `<td rowspan="${r}" class="sag ekl"><button class="btn az" data-a="ekle" data-v="${o.id}">Ekle</button></td>`;
-    return oz.length ? oz.map((x, i) => `<tr>${i ? '' : bas(oz.length)}<td><button class="link" data-a="ozet" data-v="${x.id}">${h(x.kitap)}</button> ${uyari(x)}</td><td class="sayi tar">${tarih(x.tarih)}</td><td>${puanli(x.p)}</td>${i ? '' : son(oz.length)}</tr>`).join('') : `<tr>${bas(1)}<td colspan="3" class="soluk">Özet yok</td>${son(1)}</tr>`;
+    return oz.length ? oz.map((x, i) => `<tr>${i ? '' : bas(oz.length)}<td><input type="checkbox" class="osc" value="${x.id}" aria-label="${h(o.ad + ', ' + x.kitap)} seç"> <button class="link" data-a="ozet" data-v="${x.id}">${h(x.kitap)}</button> ${uyari(x)}</td><td class="sayi tar">${tarih(x.tarih)}</td><td>${puanli(x.p)}</td>${i ? '' : son(oz.length)}</tr>`).join('') : `<tr>${bas(1)}<td colspan="3" class="soluk">Özet yok</td>${son(1)}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
 const uyari = x => x.d && x.d.benzer.length ? '<span class="rozet dikkat">Benzer özet</span>' : x.d && x.d.uyarilar.length ? '<span class="rozet dikkat">Not var</span>' : '';
