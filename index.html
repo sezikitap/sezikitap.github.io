@@ -72,7 +72,7 @@ main{max-width:1160px;margin:auto;padding:28px 20px 60px;display:grid;gap:24px;a
 /* pencere */
 .perde{position:fixed;inset:0;background:rgba(24,36,47,.6);z-index:20;overflow:auto;padding:24px 12px}.pen{max-width:580px;margin:auto;background:var(--page);border-radius:8px;padding:24px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.kapat{border:0;background:#e4edf3;width:42px;height:42px;border-radius:50%;font-size:1.3rem;flex:none}
 .sonuclar{border:1.5px solid var(--cizgi);border-radius:7px;max-height:230px;overflow:auto;margin-top:6px}.sonuclar button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--cizgi);background:#fff;padding:10px 12px}.sonuclar button:hover{background:#eaf3fa}.sonuclar:empty{display:none}
-.buyut{position:fixed;inset:0;z-index:30;background:rgba(15,22,29,.94);overflow:auto;cursor:zoom-out}.buyut img{display:block;margin:auto;width:min(1200px,100%)}
+.buyut{position:fixed;inset:0;z-index:30;background:rgba(15,22,29,.94);overflow:auto;cursor:zoom-out}.buyut img{display:block;margin:auto;width:min(1200px,100%);cursor:default}.buyut-x{position:fixed;top:14px;right:14px;z-index:31;width:52px;height:52px;font-size:2rem;line-height:1;background:#fff;color:var(--ink);box-shadow:0 2px 10px #0006}
 #bildirim{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:12px 20px;z-index:40;max-width:92vw;font-weight:700;border:1.5px solid #fff}#bildirim:empty{display:none}
 @media(max-width:899px){.iki-kol,.rapor-kol,.ici{grid-template-columns:minmax(0,1fr)}.ici{gap:0}.ici .alanlar{padding:20px}.ust nav{order:3;flex-basis:100%;flex-wrap:wrap}.ust h1{flex:1;white-space:nowrap}.kimlik{order:2;flex-basis:100%;font-size:.9rem;margin:-6px 0 -2px}.liste{max-height:46vh}}
 @media(max-width:560px){main{padding:18px 12px 50px;gap:20px}.kart{padding:20px 16px}.ust{padding:14px 12px}.ust nav button{padding:9px 10px}.raf{padding-left:12px;padding-right:12px}.cilt{width:118px;height:172px;font-size:1rem;padding:14px 8px 10px 20px}.kapak{padding:34px 24px 30px 44px}.kapak h1{font-size:2.1rem}.kimlik{font-size:.9rem}.st button{font-size:1.75rem;padding:6px 1px}}
@@ -81,7 +81,7 @@ main{max-width:1160px;margin:auto;padding:28px 20px 60px;display:grid;gap:24px;a
 <div id="fon" aria-hidden="true" inert></div>
 <div id="kok"><p class="bekle">Yükleniyor…</p></div>
 <div id="pencere" class="perde" hidden></div>
-<div id="buyut" class="buyut" hidden><img alt="Form fotoğrafı"></div>
+<div id="buyut" class="buyut" hidden role="dialog" aria-modal="true" aria-label="Form fotoğrafı"><button type="button" class="kapat buyut-x" aria-label="Fotoğrafı kapat">×</button><img alt="Form fotoğrafı"></div>
 <div id="bildirim" role="status"></div>
 <script>window.KA_SITE="https://script.google.com/macros/s/AKfycbzOci9o_pCK_pu30cSWOFS1OkQj8m8DIcCCbv_LpmMYvFFsbmhI_Aj59H3h7FjqK1tM/exec";
 /* google.script.run yerine Apps Script web uygulamasına istek (GitHub Pages sürümü) */
@@ -364,8 +364,14 @@ function sor(baslik, metin, dugme, fn) {
   const p = pencere(`${pBaslik(h(baslik))}<p>${h(metin)}</p><p class="hata"></p><div class="yan"><button class="btn sil" id="evet">${h(dugme)}</button><button class="btn" data-a="kapat">Vazgeç</button></div>`);
   $('#evet', p).onclick = e => is(e.target, 'Bekleyin…', fn);
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#buyut').hidden) $('#buyut').hidden = true; else if (!$('#pencere').hidden) pencereKapat(); } });
-$('#buyut').onclick = () => $('#buyut').hidden = true;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#buyut').hidden) fotoKapat(); else if (!$('#pencere').hidden) pencereKapat(); } });
+/* Büyütülen fotoğraf: × düğmesi, boş alana dokunma, Esc ve telefonun geri tuşu yalnızca fotoğrafı kapatır. */
+let fotoDonus;
+function fotoAc(src) { fotoDonus = document.activeElement; $('#buyut img').src = src; $('#buyut').hidden = false; document.body.style.overflow = 'hidden'; history.pushState({ foto: 1 }, ''); $('.buyut-x').focus(); }
+function fotoGizle() { if ($('#buyut').hidden) return; $('#buyut').hidden = true; $('#buyut img').removeAttribute('src'); if ($('#pencere').hidden) document.body.style.overflow = ''; if (fotoDonus && fotoDonus.isConnected) fotoDonus.focus(); }
+function fotoKapat() { if (history.state && history.state.foto) history.back(); else fotoGizle(); }
+addEventListener('popstate', fotoGizle);
+$('#buyut').onclick = e => { if (e.target.tagName !== 'IMG') fotoKapat(); };
 
 /* ---------- fotoğraf ---------- */
 async function kucult(dosya) {
@@ -652,7 +658,7 @@ function ozetAyrinti() {
   }); };
   $('#kbk').onclick = e => is(e.target, 'Değiştiriliyor…', async () => { guncelle(await cagir('ozetKaydet', TOK, x.id, { kitapId: $('#kb').value })); panel(); bildir('Kitap değiştirildi.'); });
   if ($('#ar1')) $('#ar1').onclick = () => arsivSor([x]); $('#ts1').onclick = () => tamSil([x]);
-  $$('.yer', k).forEach(async y => { const i = +y.dataset.i; try { const f = FOTO[x.id] = FOTO[x.id] || [], g = f[i] = f[i] || await cagir('gorsel', TOK, x.id, i); if (!y.isConnected) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'foto'; b.innerHTML = `<img alt="${i + 1}. sayfa, büyütmek için dokunun">`; $('img', b).src = 'data:image/jpeg;base64,' + g; b.onclick = () => { $('#buyut img').src = $('img', b).src; $('#buyut').hidden = false; }; y.replaceWith(b); } catch (h2) { y.textContent = h2.message; } });
+  $$('.yer', k).forEach(async y => { const i = +y.dataset.i; try { const f = FOTO[x.id] = FOTO[x.id] || [], g = f[i] = f[i] || await cagir('gorsel', TOK, x.id, i); if (!y.isConnected) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'foto'; b.innerHTML = `<img alt="${i + 1}. sayfa, büyütmek için dokunun">`; $('img', b).src = 'data:image/jpeg;base64,' + g; b.onclick = () => fotoAc($('img', b).src); y.replaceWith(b); } catch (h2) { y.textContent = h2.message; } });
 }
 /** Özetleri onarlı gönderir; düğmede ilerlemeyi yazar. */
 async function parcala(fn, idler, b, yap) {
